@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<title>Contatore Arancine - Mattina e Pomeriggio</title>
+
+<!-- ✅ Libreria Excel -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+<style>
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: #f0f2f5;
+    color: #333;
+    margin: 0;
+    padding: 20px;
+  }
+
+  h2 {
+    font-size: 32px;
+    margin-bottom: 20px;
+    color: #222;
+  }
+
+  .table-container {
+    overflow-x: auto;
+    width: 100%;
+  }
+
+  table {
+    width: 95%;
+    margin: auto;
+    border-collapse: collapse;
+    background: #fff;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+  }
+
+  th {
+    background: #ff9800;
+    color: white;
+    padding: 14px;
+    font-size: 18px;
+  }
+
+  td {
+    padding: 12px;
+    border-bottom: 1px solid #eee;
+  }
+
+  button {
+    margin: 3px;
+    padding: 6px 12px;
+    border-radius: 6px;
+    border: none;
+    cursor: pointer;
+    background: #ff9800;
+    color: white;
+    font-weight: 600;
+    transition: 0.2s;
+  }
+
+  button:hover {
+    background: #e68900;
+    transform: scale(1.05);
+  }
+
+  input[type="number"] {
+    width: 70px;
+    padding: 6px;
+    border-radius: 6px;
+    border: 1px solid #ccc;
+    margin-top: 5px;
+  }
+
+  .save-btn {
+    margin-top: 20px;
+    padding: 12px 24px;
+    font-size: 18px;
+    border-radius: 8px;
+  }
+
+  .dark {
+    background: #1e1e1e !important;
+    color: #ddd !important;
+  }
+
+  .dark table {
+    background: #2a2a2a !important;
+    color: #eee !important;
+  }
+
+  .dark th {
+    background: #444 !important;
+  }
+
+  .dark td {
+    border-color: #555 !important;
+  }
+
+  .dark button {
+    background: #555 !important;
+  }
+
+  .dark button:hover {
+    background: #666 !important;
+  }
+
+  @media (max-width: 600px) {
+    table {
+      font-size: 14px;
+    }
+
+    td {
+      padding: 8px;
+    }
+
+    button {
+      padding: 8px 10px;
+      font-size: 14px;
+      margin: 2px;
+    }
+
+    input[type="number"] {
+      width: 60px;
+      font-size: 14px;
+    }
+
+    h2 {
+      font-size: 24px;
+    }
+
+    .save-btn {
+      width: 90%;
+      font-size: 18%;
+    }
+  }
+</style>
+</head>
+<body>
+
+<h2>Contatore Arancine - Mattina e Pomeriggio</h2>
+
+<div class="table-container">
+<table>
+  <tr>
+    <th>Gusto</th>
+    <th>Mattina</th>
+    <th>Pomeriggio</th>
+  </tr>
+</table>
+</div>
+
+<button class="save-btn" onclick="salvaCSV()">Salva CSV</button>
+<button class="save-btn" onclick="salvaExcel()" style="background:#0078d4;">Esporta in Excel</button>
+<button class="save-btn" onclick="azzeraTutto()" style="background:#d9534f;">Azzera tutto</button>
+<button class="save-btn" onclick="toggleTema()" style="background:#333;">Tema Scuro</button>
+
+<!-- ✅ FIREBASE REALTIME DATABASE -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+  import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyC10qK3_omvV2QlEGHcLm87hMvKtOL99nI",
+    authDomain: "arancine-counter-25.firebaseapp.com",
+    projectId: "arancine-counter-25",
+    storageBucket: "arancine-counter-25.firebasestorage.app",
+    messagingSenderId: "844699254914",
+    appId: "1:844699254914:web:c13a1c281542bd8a69749b",
+    measurementId: "G-S10W8LPJT7"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+
+  window.saveCounts = function(counts) {
+    set(ref(db, "arancine"), counts);
+  };
+
+  window.listenCounts = function(callback) {
+    onValue(ref(db, "arancine"), (snapshot) => {
+      const data = snapshot.val();
+      callback(data);
+    });
+  };
+</script>
+
+<script>
+/* ✅ LISTA GUSTI */
+const gusti = [
+  "CARNE","BURRO","CIOCCOLATO","PICCANTELLO","SALMONE","FUNGHI",
+  "SALSICCIA E FUNGHI","SPINACI","CUCCIA CIOCCOLATO 500g",
+  "CUCCIA CIOCCOLATO MONOPORZIONE","CUCCIA RICOTTA 500g",
+  "CUCCIA RICOTTA MONOPORZIONE"
+];
+
+const table = document.querySelector("table");
+
+/* ✅ Totali */
+const totaliDiv = document.createElement("div");
+totaliDiv.style.marginTop = "20px";
+totaliDiv.style.fontSize = "20px";
+totaliDiv.innerHTML = `
+  <b>Totale Mattina:</b> <span id="tot-mattina">0</span> —
+  <b>Totale Pomeriggio:</b> <span id="tot-pomeriggio">0</span>
+`;
+document.body.appendChild(totaliDiv);
+
+const totaleComplDiv = document.createElement("div");
+totaleComplDiv.style.marginTop = "10px";
+totaleComplDiv.style.fontSize = "22px";
+totaleComplDiv.innerHTML = `
+  <b>Totale Complessivo:</b> <span id="tot-complessivo">0</span>
+`;
+document.body.appendChild(totaleComplDiv);
+
+/* ✅ Tema scuro */
+if (localStorage.getItem("tema") === "scuro") {
+  document.body.classList.add("dark");
+}
+
+/* ✅ Genera tabella */
+gusti.forEach(gusto => {
+  const row = document.createElement("tr");
+  row.innerHTML = `
+    <td>${gusto}</td>
+    <td>
+      <span id="${gusto}-mattina">0</span><br>
+      <button onclick="increment('${gusto}-mattina',1)">+1</button>
+      <button onclick="increment('${gusto}-mattina',3)">+3</button>
+      <button onclick="increment('${gusto}-mattina',5)">+5</button>
+      <button onclick="increment('${gusto}-mattina',-1)">-1</button>
+      <button onclick="increment('${gusto}-mattina',-3)">-3</button>
+      <button onclick="increment('${gusto}-mattina',-5)">-5</button><br>
+      <input type="number" id="${gusto}-mattina-input" placeholder="Q">
+      <button onclick="addManual('${gusto}-mattina')">Aggiungi</button>
+    </td>
+    <td>
+      <span id="${gusto}-pomeriggio">0</span><br>
+      <button onclick="increment('${gusto}-pomeriggio',1)">+1</button>
+      <button onclick="increment('${gusto}-pomeriggio',3)">+3</button>
+      <button onclick="increment('${gusto}-pomeriggio',5)">+5</button>
+      <button onclick="increment('${gusto}-pomeriggio',-1)">-1</button>
+      <button onclick="increment('${gusto}-pomeriggio',-3)">-3</button>
+      <button onclick="increment('${gusto}-pomeriggio',-5)">-5</button><br>
+      <input type="number" id="${gusto}-pomeriggio-input" placeholder="Q">
+      <button onclick="addManual('${gusto}-pomeriggio')">Aggiungi</button>
+    </td>
+  `;
+  table.appendChild(row);
+});
+
+/* ✅ CARICA DATI DA FIREBASE */
+listenCounts((data) => {
+  if (!data) return;
+
+  Object.keys(data).forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = data[id];
+  });
+
+  aggiornaTotali();
+});
+
+/* ✅ SALVA SU FIREBASE */
+function salvaSuFirebase() {
+  const dati = {};
+  gusti.forEach(gusto => {
+    ["mattina", "pomeriggio"].forEach(turno => {
+      const id = `${gusto}-${turno}`;
+      dati[id] = parseInt(document.getElementById(id).textContent);
+    });
+  });
+  saveCounts(dati);
+}
+
+/* ✅ Incremento */
+function increment(id, value) {
+  let el = document.getElementById(id);
+  let count = parseInt(el.textContent);
+  count = Math.max(0, count + value);
+  el.textContent = count;
+  aggiornaTotali();
+  salvaSuFirebase();
+}
+
+/* ✅ Aggiunta manuale */
+function addManual(id) {
+  const input = document.getElementById(id + "-input");
+  const value = parseInt(input.value);
+  if (!isNaN(value)) {
+    let el = document.getElementById(id);
+    let count = parseInt(el.textContent);
+    count = Math.max(0, count + value);
+    el.textContent = count;
+    input.value = '';
+    aggiornaTotali();
+    salvaSuFirebase();
+  }
+}
+
+/* ✅ Totali */
+function aggiornaTotali() {
+  let totMattina = 0;
+  let totPomeriggio = 0;
+
+  gusti.forEach(gusto => {
+    totMattina += parseInt(document.getElementById(`${gusto}-mattina`).textContent);
+    totPomeriggio += parseInt(document.getElementById(`${gusto}-pomeriggio`).textContent);
+  });
+
+  document.getElementById("tot-mattina").textContent = totMattina;
+  document.getElementById("tot-pomeriggio").textContent = totPomeriggio;
+  document.getElementById("tot-complessivo").textContent = totMattina + totPomeriggio;
+}
+
+/* ✅ Azzera tutto */
+function azzeraTutto() {
+  if (!confirm("Sei sicuro di voler azzerare tutto?")) return;
+
+  gusti.forEach(gusto => {
+    document.getElementById(`${gusto}-mattina`).textContent = 0;
+    document.getElementById(`${gusto}-pomeriggio`).textContent = 0;
+  });
+
+  aggiornaTotali();
+  salvaSuFirebase();
+}
+
+/* ✅ Tema scuro */
+function toggleTema() {
+  document.body.classList.toggle("dark");
+  localStorage.setItem("tema", document.body.classList.contains("dark") ? "scuro" : "chiaro");
+}
+
+/* ✅ CSV */
+function salvaCSV() {
+  let csv = "Gusto;Mattina;Pomeriggio\n";
+  gusti.forEach(gusto => {
+    csv += `${gusto};${document.getElementById(`${gusto}-mattina`).textContent};${document.getElementById(`${gusto}-pomeriggio`).textContent}\n`;
+  });
+
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "ordini_arancine.csv";
+  link.click();
+}
+
+/* ✅ Excel */
+function salvaExcel() {
+  const dati = [["Gusto", "Mattina", "Pomeriggio"]];
+
+  gusti.forEach(gusto => {
+    dati.push([
+      gusto,
+      document.getElementById(`${gusto}-mattina`).textContent,
+      document.getElementById(`${gusto}-pomeriggio`).textContent
+    ]);
+  });
+
+  const ws = XLSX.utils.aoa_to_sheet(dati);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Ordini");
+  XLSX.writeFile(wb, "ordini_arancine.xlsx");
+}
+</script>
+
+</body>
+</html>
